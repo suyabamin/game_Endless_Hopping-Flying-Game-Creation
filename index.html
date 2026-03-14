@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>HOP & FLY · mobile arcade</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            background: #0a1a1f;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Courier New', Courier, monospace;
+            touch-action: pan-y pinch-zoom; /* prevents horizontal scroll */
+            padding: 8px 0;
+        }
+
+        .game-container {
+            background: #18262c;
+            padding: 1rem 0.8rem 1.2rem;
+            border-radius: 2rem;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.6), inset 0 0 8px #3b5e6b;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            width: 100%;
+            height: auto;
+            max-width: 100%;
+            border-radius: 24px;
+            background: #82c4d4;
+            box-shadow: 0 0 0 3px #2f4f5b, 0 10px 15px black;
+            cursor: pointer;
+            touch-action: none;
+            aspect-ratio: 700 / 400; /* maintains ratio */
+        }
+
+        .ui-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            padding: 0.5rem 0.3rem 0.4rem;
+            color: #c3e2ed;
+            text-shadow: 1px 1px 0 #0e2a30;
+            font-weight: bold;
+            font-size: 1.2rem;
+            letter-spacing: 0.5px;
+        }
+
+        .scores, .high-score {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            background: #1e3c44;
+            padding: 0.2rem 0.6rem;
+            border-radius: 2rem;
+            border: 1px solid #4e808e;
+        }
+
+        .high-score {
+            border-color: #e3b13c;
+        }
+
+        .scores span, .high-score span {
+            color: #f7e05c;
+            font-size: 1.3rem;
+            min-width: 45px;
+            text-align: center;
+        }
+
+        .controls-row {
+            display: flex;
+            justify-content: center;
+            gap: 0.8rem;
+            margin: 0.8rem 0.2rem 0.3rem;
+        }
+
+        button {
+            background: #23424b;
+            border: none;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 1.4rem;
+            padding: 0.5rem 1.2rem;
+            border-radius: 3rem;
+            color: #e2f0f5;
+            border-bottom: 4px solid #0d262e;
+            border-right: 2px solid #0d262e;
+            transition: 0.05s;
+            box-shadow: 0 4px 0 #08212b;
+            cursor: pointer;
+            touch-action: manipulation;
+            min-width: 120px;
+            -webkit-tap-highlight-color: rgba(255, 255, 255, 0.2);
+        }
+
+        button:active {
+            transform: translateY(4px);
+            border-bottom-width: 2px;
+            box-shadow: 0 1px 0 #08212b;
+        }
+
+        .touch-zone {
+            display: flex;
+            justify-content: center;
+            margin: 0.5rem 0 0.2rem;
+        }
+
+        .jump-button {
+            background: #ffb347;
+            border: none;
+            font-size: 2rem;
+            padding: 0.8rem 2.5rem;
+            border-radius: 4rem;
+            color: #1a2f36;
+            font-weight: bold;
+            border-bottom: 6px solid #b16f1a;
+            box-shadow: 0 8px 0 #6d4510;
+            transition: 0.05s;
+            width: 80%;
+            max-width: 300px;
+            letter-spacing: 2px;
+            touch-action: manipulation;
+        }
+
+        .jump-button:active {
+            transform: translateY(6px);
+            border-bottom-width: 2px;
+            box-shadow: 0 2px 0 #6d4510;
+        }
+
+        .footer-note {
+            color: #467a88;
+            text-align: center;
+            margin-top: 0.6rem;
+            font-size: 0.9rem;
+            font-weight: bold;
+            display: none; /* hide on mobile, show jump button instead */
+        }
+
+        .mobile-footer {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin-top: 0.3rem;
+            color: #7faab3;
+            font-size: 0.85rem;
+        }
+
+        .mobile-footer span {
+            background: #1b3b44;
+            padding: 0.2rem 1rem;
+            border-radius: 2rem;
+        }
+
+        @media (max-width: 400px) {
+            .game-container { padding: 0.6rem; }
+            .ui-bar { font-size: 1rem; }
+            .scores span, .high-score span { font-size: 1.1rem; min-width: 35px; }
+            button { font-size: 1.2rem; padding: 0.4rem 0.8rem; min-width: 100px; }
+            .jump-button { font-size: 1.8rem; padding: 0.7rem 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="ui-bar">
+        <div class="scores">🏆 SCORE <span id="currentScore">0</span></div>
+        <div class="high-score">⭐ BEST <span id="highScore">0</span></div>
+    </div>
+
+    <canvas id="gameCanvas" width="700" height="400"></canvas>
+
+    <!-- BIG TOUCH BUTTON for Android (primary control) -->
+    <div class="touch-zone">
+        <button class="jump-button" id="jumpBigBtn">⬆ JUMP ⬆</button>
+    </div>
+
+    <div class="controls-row">
+        <button id="startBtn">▶ START</button>
+        <button id="restartBtn">⟲ RESTART</button>
+    </div>
+
+    <div class="mobile-footer">
+        <span>👆 tap BIG button</span>
+        <span>🤚 or tap canvas</span>
+        <span>⌨️ space (if keyboard)</span>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ---------- CONSTANTS ----------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const currentScoreSpan = document.getElementById('currentScore');
+        const highScoreSpan = document.getElementById('highScore');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const jumpBigBtn = document.getElementById('jumpBigBtn');
+
+        // dimensions
+        const W = 700, H = 400;
+        canvas.width = W; canvas.height = H;
+
+        // game states
+        const STATE_START = 'start';
+        const STATE_PLAYING = 'playing';
+        const STATE_GAMEOVER = 'gameover';
+
+        // ---------- GLOBAL VARIABLES ----------
+        let gameState = STATE_START;
+        let score = 0;
+        let highScore = 0;
+        let frameId = null;
+        let gameOverTriggered = false;
+
+        // difficulty modifiers
+        let baseSpeed = 2.5;
+        const SPEED_INCREASE_PER_SCORE = 0.015;
+        let gapSize = 125;
+        const MIN_GAP = 70;
+        const GAP_SHRINK_PER_SCORE = 0.06;
+
+        // player
+        const PLAYER_WIDTH = 24;
+        const PLAYER_HEIGHT = 24;
+        const GRAVITY = 0.2;
+        const JUMP_FORCE = -4.8;
+
+        // player object
+        let player = {
+            x: 120,
+            y: H / 2,
+            vy: 0,
+            width: PLAYER_WIDTH,
+            height: PLAYER_HEIGHT,
+            color: '#FFC300',
+            wingPhase: 0,
+        };
+
+        // obstacles
+        let obstacles = [];
+        const OBSTACLE_WIDTH = 40;
+        const MIN_OBSTACLE_HEIGHT = 40;
+        const MAX_OBSTACLE_HEIGHT = 250;
+
+        // high score from localStorage
+        try {
+            const saved = localStorage.getItem('hopfly_highscore');
+            if (saved) highScore = parseInt(saved, 10) || 0;
+        } catch(e) { /* ignore */ }
+        highScoreSpan.innerText = highScore;
+
+        // ---------- HELPER FUNCTIONS ----------
+        function saveHighScore() {
+            if (score > highScore) {
+                highScore = score;
+                highScoreSpan.innerText = highScore;
+                try { localStorage.setItem('hopfly_highscore', highScore); } catch(e) {}
+            }
+        }
+
+        function resetGame() {
+            gameOverTriggered = false;
+            player.y = H / 2;
+            player.vy = 0;
+            obstacles = [];
+            score = 0;
+            baseSpeed = 2.5;
+            gapSize = 125;
+            currentScoreSpan.innerText = '0';
+        }
+
+        function spawnObstacle() {
+            const minTop = 50;
+            const maxTop = H - gapSize - 50;
+            const topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+            const bottomY = topHeight + gapSize;
+            const bottomHeight = H - bottomY;
+
+            obstacles.push({
+                x: W,
+                width: OBSTACLE_WIDTH,
+                topHeight: topHeight,
+                bottomY: bottomY,
+                bottomHeight: bottomHeight,
+                passed: false,
+            });
+        }
+
+        function checkCollision() {
+            const pLeft = player.x;
+            const pRight = player.x + player.width;
+            const pTop = player.y;
+            const pBottom = player.y + player.height;
+
+            if (pTop <= 0 || pBottom >= H) return true;
+
+            for (let obs of obstacles) {
+                const oLeft = obs.x;
+                const oRight = obs.x + OBSTACLE_WIDTH;
+
+                if (pRight > oLeft && pLeft < oRight) {
+                    if (pTop < obs.topHeight) return true;
+                    if (pBottom > obs.bottomY) return true;
+                }
+            }
+            return false;
+        }
+
+        function updateScoreAndDifficulty() {
+            for (let obs of obstacles) {
+                if (!obs.passed && obs.x + OBSTACLE_WIDTH < player.x) {
+                    obs.passed = true;
+                    score++;
+                    currentScoreSpan.innerText = score;
+
+                    baseSpeed = Math.min(8, baseSpeed + SPEED_INCREASE_PER_SCORE);
+                    gapSize = Math.max(MIN_GAP, gapSize - GAP_SHRINK_PER_SCORE);
+                }
+            }
+        }
+
+        function removeOffscreenObstacles() {
+            obstacles = obstacles.filter(obs => obs.x + OBSTACLE_WIDTH > 0);
+        }
+
+        // ---------- RENDERING ----------
+        function drawScrollingBackground(offset) {
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#b3e5f0');
+            grad.addColorStop(0.7, '#ecd9b4');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            // moving clouds
+            ctx.fillStyle = '#ffffffb3';
+            for (let i = 0; i < 3; i++) {
+                let cloudX = (i * 200 + offset * 0.5) % 800 - 150;
+                ctx.beginPath();
+                ctx.arc(cloudX, 50 + i * 30, 35, 0, Math.PI*2);
+                ctx.arc(cloudX + 50, 70, 30, 0, Math.PI*2);
+                ctx.fillStyle = '#ffffffc0';
+                ctx.fill();
+            }
+            // ground
+            ctx.fillStyle = '#5d8f66';
+            ctx.fillRect(0, H-12, W, 12);
+            ctx.fillStyle = '#b78d5a';
+            ctx.fillRect(0, H-4, W, 4);
+        }
+
+        function drawPlayer() {
+            player.wingPhase = (player.wingPhase + 0.2) % (Math.PI * 2);
+            let wingAngle = Math.sin(player.wingPhase) * 0.2;
+
+            ctx.save();
+            ctx.translate(player.x + player.width/2, player.y + player.height/2);
+            ctx.fillStyle = player.color;
+            ctx.fillRect(-player.width/2, -player.height/2, player.width, player.height);
+            // eye
+            ctx.fillStyle = '#0a0a0a';
+            ctx.beginPath();
+            ctx.arc(6, -4, 3, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(8, -6, 1.2, 0, 2*Math.PI);
+            ctx.fill();
+
+            // wing
+            ctx.fillStyle = '#e6b020';
+            ctx.translate(-8, 0);
+            ctx.rotate(wingAngle);
+            ctx.fillRect(-10, -4, 12, 8);
+            ctx.restore();
+        }
+
+        function drawObstacles() {
+            for (let obs of obstacles) {
+                ctx.fillStyle = '#4f9e4a';
+                ctx.fillRect(obs.x, 0, OBSTACLE_WIDTH, obs.topHeight);
+                ctx.fillStyle = '#2f7a2a';
+                ctx.fillRect(obs.x, obs.bottomY, OBSTACLE_WIDTH, obs.bottomHeight);
+                // rim
+                ctx.fillStyle = '#6abe6a';
+                ctx.fillRect(obs.x-3, obs.topHeight-10, OBSTACLE_WIDTH+6, 10);
+                ctx.fillRect(obs.x-3, obs.bottomY, OBSTACLE_WIDTH+6, 10);
+            }
+        }
+
+        function drawStartOverlay() {
+            ctx.globalAlpha = 0.7;
+            ctx.fillStyle = '#0e2e38';
+            ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#fadf8a';
+            ctx.font = 'bold 28px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('↟ HOP & FLY ↟', W/2, 140);
+            ctx.font = '18px "Courier New"';
+            ctx.fillStyle = '#cbe9f3';
+            ctx.fillText('tap JUMP or canvas to start', W/2, 250);
+        }
+
+        function drawGameOverOverlay() {
+            ctx.globalAlpha = 0.75;
+            ctx.fillStyle = '#211c2b';
+            ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#ffb347';
+            ctx.font = 'bold 30px "Courier New"';
+            ctx.textAlign = 'center';
+            ctx.fillText('☠ GAME OVER ☠', W/2, 160);
+            ctx.font = '22px "Courier New"';
+            ctx.fillStyle = '#f5e56b';
+            ctx.fillText('score: ' + score, W/2, 230);
+            ctx.fillStyle = '#b5dce5';
+            ctx.fillText('tap RESTART', W/2, 300);
+        }
+
+        // ---------- GAME LOOP ----------
+        function gameLoop() {
+            ctx.clearRect(0, 0, W, H);
+
+            const scrollOffset = performance.now() * 0.01;
+            drawScrollingBackground(scrollOffset);
+
+            if (gameState === STATE_PLAYING) {
+                player.vy += GRAVITY;
+                player.y += player.vy;
+
+                if (obstacles.length === 0 || obstacles[obstacles.length-1].x < W - 270) {
+                    spawnObstacle();
+                }
+
+                for (let obs of obstacles) {
+                    obs.x -= baseSpeed;
+                }
+
+                if (checkCollision() && !gameOverTriggered) {
+                    gameState = STATE_GAMEOVER;
+                    gameOverTriggered = true;
+                    saveHighScore();
+                }
+
+                updateScoreAndDifficulty();
+                removeOffscreenObstacles();
+
+                drawObstacles();
+                drawPlayer();
+
+            } else if (gameState === STATE_START) {
+                drawObstacles();
+                drawPlayer();
+                drawStartOverlay();
+            } else if (gameState === STATE_GAMEOVER) {
+                drawObstacles();
+                drawPlayer();
+                drawGameOverOverlay();
+            }
+
+            frameId = requestAnimationFrame(gameLoop);
+        }
+
+        // ---------- JUMP ACTION (unified) ----------
+        function performJump() {
+            if (gameState === STATE_PLAYING) {
+                player.vy = JUMP_FORCE;
+                player.wingPhase += 1.0;
+                // tiny vibration if supported (Android)
+                if (navigator.vibrate) navigator.vibrate(10);
+            } else if (gameState === STATE_START) {
+                gameState = STATE_PLAYING;
+                resetGame();
+                if (navigator.vibrate) navigator.vibrate(15);
+            } else if (gameState === STATE_GAMEOVER) {
+                // optional: tap on gameover does nothing (restart button only)
+                // but we can allow restart? better to keep explicit.
+                // However some users might expect tap to restart — let's be consistent: no.
+            }
+        }
+
+        // ---------- EVENT HANDLERS (optimized for touch) ----------
+        function handleJump(e) {
+            e.preventDefault(); // crucial for Android to avoid double-firing and page zoom
+            performJump();
+        }
+
+        // BIG BUTTON
+        jumpBigBtn.addEventListener('touchstart', handleJump, { passive: false });
+        jumpBigBtn.addEventListener('mousedown', handleJump); // for desktop compatibility
+
+        // CANVAS taps
+        canvas.addEventListener('touchstart', handleJump, { passive: false });
+        canvas.addEventListener('mousedown', handleJump);
+
+        // KEYBOARD (for external keyboard or bluetooth)
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                performJump();
+            }
+        });
+
+        // Start button
+        startBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (gameState !== STATE_PLAYING) {
+                resetGame();
+                gameState = STATE_PLAYING;
+                gameOverTriggered = false;
+            }
+        });
+
+        // Restart button
+        restartBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            resetGame();
+            gameState = STATE_PLAYING;
+            gameOverTriggered = false;
+        });
+
+        // prevent context menu on canvas
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // also prevent zoom on double-tap buttons
+        jumpBigBtn.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+
+        // ---------- INIT ----------
+        // spawn initial obstacles
+        for (let i = 0; i < 3; i++) {
+            spawnObstacle();
+        }
+        obstacles = obstacles.map((obs, idx) => {
+            obs.x = W + idx * 240;
+            return obs;
+        });
+
+        // start loop
+        frameId = requestAnimationFrame(gameLoop);
+    })();
+</script>
+</body>
+</html>
